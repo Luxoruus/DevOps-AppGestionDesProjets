@@ -60,34 +60,33 @@ pipeline {
         }
 
         stage('Deploy MySQL') {
-            steps {
-                sh '''
-                    docker network inspect "$DOCKER_NETWORK" >/dev/null 2>&1 || docker network create "$DOCKER_NETWORK"
+    steps {
+        sh '''
+            docker network inspect "$DOCKER_NETWORK" >/dev/null 2>&1 || docker network create "$DOCKER_NETWORK"
 
-                    if [ -z "$(docker ps -aq -f name=^/${MYSQL_CONTAINER}$)" ]; then
-                        docker run -d \
-                            --name "$MYSQL_CONTAINER" \
-                            --network "$DOCKER_NETWORK" \
-                            -e MYSQL_ROOT_PASSWORD="$MYSQL_ROOT_PASSWORD" \
-                            -e MYSQL_DATABASE="$MYSQL_DATABASE" \
-                            -p 3306:3306 \
-                            mysql:8.0
-                    elif [ -z "$(docker ps -q -f name=^/${MYSQL_CONTAINER}$)" ]; then
-                        docker start "$MYSQL_CONTAINER"
-                    else
-                        echo "MySQL container is already running."
-                    fi
+            if [ -z "$(docker ps -q -f name=^/${MYSQL_CONTAINER}$)" ]; then
+                docker rm -f "$MYSQL_CONTAINER" >/dev/null 2>&1 || true
+                docker run -d \
+                    --name "$MYSQL_CONTAINER" \
+                    --network "$DOCKER_NETWORK" \
+                    -e MYSQL_ROOT_PASSWORD="$MYSQL_ROOT_PASSWORD" \
+                    -e MYSQL_DATABASE="$MYSQL_DATABASE" \
+                    -p 3307:3306 \
+                    mysql:8.0
+            else
+                echo "MySQL container is already running."
+            fi
 
-                    for i in $(seq 1 15); do
-                        if docker exec "$MYSQL_CONTAINER" mysqladmin ping -h localhost -u root -p"$MYSQL_ROOT_PASSWORD" --silent >/dev/null 2>&1; then
-                            echo "MySQL is ready."
-                            break
-                        fi
-                        sleep 2
-                    done
-                '''
-            }
-        }
+            for i in $(seq 1 15); do
+                if docker exec "$MYSQL_CONTAINER" mysqladmin ping -h localhost -u root -p"$MYSQL_ROOT_PASSWORD" --silent >/dev/null 2>&1; then
+                    echo "MySQL is ready."
+                    break
+                fi
+                sleep 2
+            done
+        '''
+    }
+}
 
         stage('Deploy Backend') {
             steps {
