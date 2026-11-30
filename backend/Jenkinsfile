@@ -60,33 +60,34 @@ pipeline {
         }
 
         stage('Deploy MySQL') {
-    steps {
-        sh '''
-            docker network inspect "$DOCKER_NETWORK" >/dev/null 2>&1 || docker network create "$DOCKER_NETWORK"
+            steps {
+                sh '''
+                    docker network inspect "$DOCKER_NETWORK" >/dev/null 2>&1 || docker network create "$DOCKER_NETWORK"
 
-            if [ -z "$(docker ps -q -f name=^/${MYSQL_CONTAINER}$)" ]; then
-                docker rm -f "$MYSQL_CONTAINER" >/dev/null 2>&1 || true
-                docker run -d \
-                    --name "$MYSQL_CONTAINER" \
-                    --network "$DOCKER_NETWORK" \
-                    -e MYSQL_ROOT_PASSWORD="$MYSQL_ROOT_PASSWORD" \
-                    -e MYSQL_DATABASE="$MYSQL_DATABASE" \
-                    -p 3307:3306 \
-                    mysql:8.0
-            else
-                echo "MySQL container is already running."
-            fi
+                    if [ -z "$(docker ps -q -f name=^/${MYSQL_CONTAINER}$)" ]; then
+                        docker rm -f "$MYSQL_CONTAINER" >/dev/null 2>&1 || true
+                        docker run -d \
+                            --name "$MYSQL_CONTAINER" \
+                            --network "$DOCKER_NETWORK" \
+                            -e MYSQL_ROOT_PASSWORD="$MYSQL_ROOT_PASSWORD" \
+                            -e MYSQL_DATABASE="$MYSQL_DATABASE" \
+                            -p 3307:3306 \
+                            mysql:8.0
+                    else
+                        echo "MySQL container is already running."
+                    fi
 
-            for i in $(seq 1 15); do
-                if docker exec "$MYSQL_CONTAINER" mysqladmin ping -h localhost -u root -p"$MYSQL_ROOT_PASSWORD" --silent >/dev/null 2>&1; then
-                    echo "MySQL is ready."
-                    break
-                fi
-                sleep 2
-            done
-        '''
-    }
-}
+                    for i in $(seq 1 30); do
+                        if docker exec "$MYSQL_CONTAINER" mysql --protocol=TCP -h 127.0.0.1 -u root -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1" >/dev/null 2>&1; then
+                            echo "MySQL TCP port is ready."
+                            break
+                        fi
+                        echo "Waiting for MySQL TCP... ($i/30)"
+                        sleep 2
+                    done
+                '''
+            }
+        }
 
         stage('Deploy Backend') {
             steps {
@@ -99,6 +100,7 @@ pipeline {
                     docker run -d \
                         --name "$APP_CONTAINER" \
                         --network "$DOCKER_NETWORK" \
+                        --restart on-failure:5 \
                         -p "${APP_PORT}:${CONTAINER_PORT}" \
                         -e SPRING_DATASOURCE_URL="jdbc:mysql://${MYSQL_CONTAINER}:3306/${MYSQL_DATABASE}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true" \
                         -e SPRING_DATASOURCE_USERNAME="root" \
@@ -107,7 +109,7 @@ pipeline {
                 '''
             }
         }
-
+        
         stage('Verify Deployment') {
             steps {
                 sh '''
