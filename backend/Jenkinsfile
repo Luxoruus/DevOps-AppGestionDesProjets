@@ -27,10 +27,39 @@ pipeline {
             }
         }
 
-        stage('Build & Test Maven') {
+        
+	stage('Unit Tests & JaCoCo Coverage') {
             steps {
                 dir('backend') {
-                    sh 'mvn clean package -DskipTests'
+                    sh 'mvn clean test'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'backend/target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('SonarQube Static Analysis') {
+            steps {
+                dir('backend') {
+                    withSonarQubeEnv('SonarQube') {
+                        sh '''
+                            mvn sonar:sonar \
+                                -Dsonar.projectKey=backend-app \
+                                -Dsonar.projectName="Backend App Gestion Des Projets" \
+                                -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Package JAR') {
+            steps {
+                dir('backend') {
+                    sh 'mvn package -DskipTests'
                 }
             }
         }
