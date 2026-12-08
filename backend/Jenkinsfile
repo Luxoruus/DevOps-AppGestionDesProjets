@@ -90,13 +90,12 @@ pipeline {
 
         stage('Deploy with Docker Compose') {
             steps {
-                sh '''
-                    # Pull the newly pushed backend-app image from your private registry
-                    docker compose pull backend-app
-
-                    # Start or recreate services and wait until MySQL healthcheck passes
-                    docker compose up -d --force-recreate --remove-orphans
-                '''
+                dir('backend') {
+                    sh '''
+                        docker compose pull backend-app
+                        docker compose up -d --force-recreate --remove-orphans
+                    '''
+                }
             }
         }
         
